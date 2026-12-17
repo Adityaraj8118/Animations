@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#020204">
+  <title>Sakura — A Living Transformation</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#020204; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
+    #scene { position:fixed; inset:0; width:100%; height:100%; display:block; background:#020204; }
+    #intro {
+      position:fixed; inset:0; display:grid; place-content:center; text-align:center;
+      color:#f7eaf1; pointer-events:none; z-index:2; padding:24px;
+      transition:opacity 1.8s ease;
+      background:radial-gradient(ellipse at 50% 58%, rgba(30,12,25,.20), transparent 58%);
+    }
+    #intro h1 { margin:0; font-weight:300; letter-spacing:.34em; font-size:clamp(18px,3vw,30px); }
+    #intro p { margin:14px 0 0; color:#b9aab4; letter-spacing:.22em; font-size:10px; }
+    #hint {
+      position:fixed; bottom:max(18px,env(safe-area-inset-bottom)); left:50%;
+      transform:translateX(-50%); color:rgba(235,220,230,.42); font-size:10px;
+      letter-spacing:.18em; text-transform:uppercase; pointer-events:none; z-index:2;
+      white-space:nowrap;
+    }
+    #error { display:none; position:fixed; inset:0; padding:28px; color:#fff; background:#080509; z-index:5; }
+    #error code { color:#ffb6d4; white-space:pre-wrap; }
+    @media (prefers-reduced-motion: reduce) { #intro { transition:none; } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="intro">
+    <div>
+      <h1>SAKURA</h1>
+      <p>A LIVING TRANSFORMATION</p>
+    </div>
+  </div>
+  <div id="hint">A continuous 3D experience</div>
+  <div id="error"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const canvas = document.querySelector("#scene");
+    const intro = document.querySelector("#intro");
+    const errorBox = document.querySelector("#error");
+
+    try {
+      const renderer = new THREE.WebGLRenderer({
+        canvas, antialias: true, alpha: false, powerPreference: "high-performance"
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.22;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020204);
+      scene.fog = new THREE.FogExp2(0x030205, 0.035);
+
+      const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 100);
+      camera.position.set(0, 1.25, 14.8);
+      camera.lookAt(0, 2.2, 0);
+
+      scene.add(new THREE.AmbientLight(0x9a8295, 0.65));
+      const keyLight = new THREE.PointLight(0xffc9df, 95, 24, 2);
+      keyLight.position.set(-3, 7, 5); scene.add(keyLight);
+      const rimLight = new THREE.PointLight(0x79ffb2, 65, 18, 2);
+      rimLight.position.set(4, 3, -3); scene.add(rimLight);
+
+      // Ground: almost invisible dark reflective stage.
+      const ground = new THREE.Mesh(
+        new THREE.CircleGeometry(8, 96),
+        new THREE.MeshStandardMaterial({ color:0x08070a, roughness:.34, metalness:.25 })
+      );
+      ground.rotation.x = -Math.PI/2;
+      ground.position.y = -2.15;
+      scene.add(ground);
+
+      const tree = new THREE.Group();
+      scene.add(tree);
+
+      // Deterministic procedural branch skeleton, built as tapered curved tubes.
+      let seed = 93817;
+      function rand(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+      const branchRecords = [];
+      const blossomPoints = [];
+      const origin = new THREE.Vector3(0, -2.1, 0);
+
+      function branch(start, direction, length, radius, depth, delay) {
+        const bend = new THREE.Vector3((rand()-.5)*.35, .10+rand()*.18, (rand()-.5)*.30);
+        const dir = direction.clone().add(bend).normalize();
+        const end = start.clone().addScaledVector(dir, length);
+        const mid = start.clone().lerp(end, .53).add(bend.clone().multiplyScalar(length*.12));
+        const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+        const geometry = new THREE.TubeGeometry(curve, 9, Math.max(.012, radius), 6, false);
+        const material = new THREE.MeshStandardMaterial({
+          color:0x76ef9d, roughness:.72, metalness:.05, emissive:0x143d25,
+          emissiveIntensity:.65
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        tree.add(mesh);
+        branchRecords.push({mesh, material, delay, depth, baseColor:new THREE.Color(0x765044)});
+        if (depth <= 0 || length < .25) {
+          blossomPoints.push(end.clone());
+          return;
+        }
+        const count = depth > 4 ? 3 : 2;
+        for (let i=0; i<count; i++) {
+          const side = (i-(count-1)/2);
+          const childDir = dir.clone().add(new THREE.Vector3(
+            side*(.42+rand()*.22), .20+rand()*.28, (rand()-.5)*.55
+          )).normalize();
+          branch(end, childDir, length*(.66+rand()*.12), radius*.69,
+                 depth-1, delay+.045+rand()*.045);
+        }
+        if (depth >= 4 && rand() > .35) {
+          const sideDir = dir.clone().add(new THREE.Vector3((rand()-.5)*.9,.05,(rand()-.5)*.8)).normalize();
+          branch(mid, sideDir, length*.48, radius*.46, depth-2, delay+.08);
+        }
+      }
+      branch(origin, new THREE.Vector3(0,1,0), 3.5, .20, 7, .08);
+
+      // Additional side boughs give the crown a wider, irregular silhouette.
+      branch(new THREE.Vector3(0,-.65,0), new THREE.Vector3(-.9,.65,.05), 2.2, .105, 5, .35);
+      branch(new THREE.Vector3(0,-.55,0), new THREE.Vector3(.92,.68,-.08), 2.25, .105, 5, .38);
+
+      // Canopy volume: thousands of small blossom clusters.
+      const bloomPositions = [];
+      for (let i=0; i<2700; i++) {
+        const y = .45 + rand()*4.2;
+        const width = 2.8 * Math.sqrt(Math.max(.08, 1 - Math.pow((y-2.65)/2.55,2)));
+        const angle = rand()*Math.PI*2;
+        const radius = Math.sqrt(rand())*width;
+        bloomPositions.push(new THREE.Vector3(
+          Math.cos(angle)*radius,
+          y + (rand()-.5)*.18,
+          Math.sin(angle)*radius*.55
+        ));
+      }
+      blossomPoints.forEach(p => {
+        for(let j=0;j<7;j++) bloomPositions.push(p.clone().add(new THREE.Vector3((rand()-.5)*.55,(rand()-.5)*.42,(rand()-.5)*.5)));
+      });
+
+      // Each blossom is a tiny 5-petal flower in one InstancedMesh for performance.
+      const petalGeo = new THREE.SphereGeometry(1, 7, 5);
+      petalGeo.scale(.060, .105, .035);
+      const petalMat = new THREE.MeshStandardMaterial({
+        color:0xffa9cc, roughness:.52, metalness:.02,
+        emissive:0x5d1939, emissiveIntensity:.55
+      });
+      const flowerCount = bloomPositions.length * 5;
+      const flowers = new THREE.InstancedMesh(petalGeo, petalMat, flowerCount);
+      flowers.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+      const dummy = new THREE.Object3D();
+      const flowerMeta = [];
+      let idx = 0;
+      for (let i=0; i<bloomPositions.length; i++) {
+        const p = bloomPositions[i];
+        const scale = .55 + rand()*.95;
+        const rot = rand()*Math.PI*2;
+        for(let k=0;k<5;k++) {
+          const a = rot + k*Math.PI*2/5;
+          dummy.position.set(p.x+Math.cos(a)*.075*scale, p.y+Math.sin(a)*.065*scale, p.z);
+          dummy.rotation.set((rand()-.5)*.5, a, (rand()-.5)*.35);
+          dummy.scale.setScalar(scale);
+          dummy.updateMatrix();
+          flowers.setMatrixAt(idx, dummy.matrix);
+          flowerMeta.push({start: 6.6 + rand()*3.2, phase:rand()*Math.PI*2});
+          idx++;
+        }
+      }
+      flowers.count = idx;
+      tree.add(flowers);
+
+      // Green magical motes, converted to pink/white during the transformation.
+      const particleCount = 8500;
+      const particlePositions = new Float32Array(particleCount*3);
+      const particleSeeds = new Float32Array(particleCount);
+      const particleColors = new Float32Array(particleCount*3);
+      for(let i=0;i<particleCount;i++){
+        const a=rand()*Math.PI*2, r=.3+rand()*3.7;
+        particlePositions[i*3]=Math.cos(a)*r;
+        particlePositions[i*3+1]=-1.8+rand()*5.6;
+        particlePositions[i*3+2]=Math.sin(a)*r*.58;
+        particleSeeds[i]=rand();
+        particleColors[i*3]=.2; particleColors[i*3+1]=1; particleColors[i*3+2]=.48;
+      }
+      const particleGeo = new THREE.BufferGeometry();
+      particleGeo.setAttribute("position", new THREE.BufferAttribute(particlePositions,3));
+      particleGeo.setAttribute("aSeed", new THREE.BufferAttribute(particleSeeds,1));
+      particleGeo.setAttribute("color", new THREE.BufferAttribute(particleColors,3));
+      const particleMat = new THREE.PointsMaterial({
+        size:.045, vertexColors:true, transparent:true, opacity:.9,
+        blending:THREE.AdditiveBlending, depthWrite:false, sizeAttenuation:true
+      });
+      const motes = new THREE.Points(particleGeo, particleMat);
+      scene.add(motes);
+
+      // Glowing ground ring.
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.55,.018,8,160),
+        new THREE.MeshBasicMaterial({color:0x55ff9a, transparent:true, opacity:.0})
+      );
+      ring.rotation.x=Math.PI/2; ring.position.set(0,-2.12,0); scene.add(ring);
+
+      // Falling petals: pooled instances, animated every frame.
+      const fallingCount = 380;
+      const fallGeo = new THREE.SphereGeometry(.045,6,4);
+      fallGeo.scale(.55,1.7,.25);
+      const fallMat = new THREE.MeshStandardMaterial({
+        color:0xffa9ce, emissive:0x5a1739, emissiveIntensity:.7,
+        side:THREE.DoubleSide, roughness:.6
+      });
+      const falling = new THREE.InstancedMesh(fallGeo, fallMat, fallingCount);
+      const fallData=[];
+      for(let i=0;i<fallingCount;i++){
+        fallData.push({x:(rand()-.5)*8,y:rand()*7-1,z:(rand()-.5)*3.5,
+          speed:.35+rand()*.8, phase:rand()*Math.PI*2, spin:(rand()-.5)*2});
+      }
+      scene.add(falling);
+
+      // Soft atmospheric points.
+      const dustGeo = new THREE.BufferGeometry();
+      const dustPos = new Float32Array(1200*3);
+      for(let i=0;i<1200;i++){
+        dustPos[i*3]=(rand()-.5)*18; dustPos[i*3+1]=rand()*10-2;
+        dustPos[i*3+2]=(rand()-.5)*10;
+      }
+      dustGeo.setAttribute("position",new THREE.BufferAttribute(dustPos,3));
+      const dust = new THREE.Points(dustGeo,new THREE.PointsMaterial({
+        color:0xd8b9ca,size:.012,transparent:true,opacity:.38
+      }));
+      scene.add(dust);
+
+      const clock = new THREE.Clock();
+      const LOOP = 18.0;
+      const smooth=(a,b,x)=>{const t=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+      const colorGreen = new THREE.Color(0x71ff9b);
+      const colorWood = new THREE.Color(0x765044);
+      const colorPink = new THREE.Color(0xffa9cc);
+      const colorWhite = new THREE.Color(0xffe4f0);
+      const tempColor = new THREE.Color();
+
+      function animate(){
+        const elapsed=clock.getElapsedTime();
+        const t=elapsed%LOOP;
+        const grow=smooth(1.2,7.0,t);
+        const pink=smooth(7.2,11.2,t);
+        const finish=smooth(10.8,12.6,t);
+        const fadeIn=smooth(0,1.2,t);
+
+        // Tree emerges branch by branch; material morphs from luminous green to bark.
+        for(const rec of branchRecords){
+          const local=smooth(rec.delay,rec.delay+.75,t);
+          rec.mesh.scale.setScalar(Math.max(.001,local));
+          tempColor.copy(colorGreen).lerp(colorWood,pink);
+          rec.material.color.copy(tempColor);
+          rec.material.emissive.copy(colorGreen).multiplyScalar((1-pink)*.20);
+        }
+
+        // Blossoms bloom progressively, scale from zero to their natural size.
+        const matrix = new THREE.Matrix4();
+        const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+        const euler = new THREE.Euler();
+        const flowerDummy = new THREE.Object3D();
+        for(let i=0;i<flowerMeta.length;i++){
+          flowers.getMatrixAt(i,matrix);
+          matrix.decompose(pos,quat,scl);
+          const meta=flowerMeta[i];
+          const b=smooth(meta.start,meta.start+.75,t);
+          const seasonal=finish;
+          const scale=b*(.72+.28*Math.sin(elapsed*2.0+meta.phase))*seasonal;
+          flowerDummy.position.copy(pos);
+          flowerDummy.quaternion.copy(quat);
+          flowerDummy.scale.setScalar(scale);
+          flowerDummy.updateMatrix();
+          flowers.setMatrixAt(i,flowerDummy.matrix);
+        }
+        flowers.instanceMatrix.needsUpdate=true;
+        flowers.material.opacity=1;
+
+        // Green ring pulses early, then disappears.
+        ring.material.opacity=(1-smooth(4.8,7.2,t))*(.35+.55*(.5+.5*Math.sin(elapsed*5)));
+        ring.scale.setScalar(.86+.12*Math.sin(elapsed*2.5));
+        motes.material.opacity=(1-pink)*.92 + .12;
+        motes.rotation.y=elapsed*.045;
+        const positions=particleGeo.attributes.position;
+        for(let i=0;i<particleCount;i++){
+          const seed=particleSeeds[i];
+          positions.array[i*3+1] += Math.sin(elapsed*1.7+seed*30)*.0009;
+        }
+        positions.needsUpdate=true;
+
+        // Falling blossom petals become active in the final third of the cycle.
+        const fallOn=smooth(9.5,11.5,t);
+        const fdummy=new THREE.Object3D();
+        for(let i=0;i<fallingCount;i++){
+          const d=fallData[i];
+          const y= -2.0 + ((d.y + elapsed*d.speed*fallOn + 3.0)%8.2);
+          fdummy.position.set(d.x+Math.sin(elapsed*1.2+d.phase)*.28,y,d.z);
+          fdummy.rotation.set(.3*Math.sin(elapsed+d.phase),elapsed*d.spin,d.phase);
+          const s=fallOn*(.55+.45*Math.sin(d.phase*4));
+          fdummy.scale.setScalar(s);
+          fdummy.updateMatrix();
+          falling.setMatrixAt(i,fdummy.matrix);
+        }
+        falling.instanceMatrix.needsUpdate=true;
+        falling.visible=fallOn>.01;
+
+        // Cinematic camera: subtle push-in as the blossom canopy completes.
+        const zoom=smooth(10.0,17.5,t);
+        camera.position.z=14.8-zoom*1.25;
+        camera.position.y=1.25+zoom*.22;
+        camera.lookAt(0,2.05+zoom*.18,0);
+        tree.rotation.y=Math.sin(elapsed*.12)*.035;
+        keyLight.intensity=70+finish*35;
+        rimLight.intensity=65*(1-pink)+20;
+        intro.style.opacity = t<2.4 ? String(1-smooth(1.1,2.4,t)) : "0";
+
+        renderer.render(scene,camera);
+      }
+
+      renderer.setAnimationLoop(animate);
+
+      addEventListener("resize",()=>{
+        camera.aspect=innerWidth/innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+        renderer.setSize(innerWidth,innerHeight);
+      });
+
+      // Start at the beginning whenever the page is loaded.
+      document.addEventListener("visibilitychange",()=>{
+        if(!document.hidden) clock.start();
+      });
+    } catch (err) {
+      errorBox.style.display="block";
+      errorBox.innerHTML="<h2>WebGL could not start</h2><p>This browser or device may not support the required graphics features.</p><code></code>";
+      errorBox.querySelector("code").textContent=String(err);
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

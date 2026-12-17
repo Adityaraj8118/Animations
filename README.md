@@ -1,28 +1,17 @@
-# Sakura Growth Animation — Live Preview
+# Sakura — Real-time 3D Website
 
-This repository runs the Python Sakura animation as an autoplaying, looping video in a Streamlit web app.
+This is a full-screen WebGL/Three.js animation, not an embedded video. It runs in the browser and loops continuously.
 
-## Run locally
+## Deploy on GitHub Pages
 
-```bash
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
+1. Replace the old repository contents with the files in this folder.
+2. Keep `index.html` at the repository root.
+3. In GitHub, open **Settings → Pages**.
+4. Set **Deploy from a branch**, branch `main`, folder `/ (root)`, then Save.
+5. Wait for the Pages deployment and open `https://adityaraj8118.github.io/Animations/`.
 
-pip install -r requirements.txt
-streamlit run app.py
-```
+No Python, Streamlit, MP4, or build step is required. Three.js is loaded from jsDelivr CDN, so visitors need an internet connection.
 
-The app renders the animation on first launch and caches the generated MP4.
+## Frame rate note
 
-## Deploy on Streamlit Community Cloud
-
-1. Push `app.py`, `sakura_animation.py`, and `requirements.txt` to a GitHub repository.
-2. Open https://share.streamlit.io/ and sign in with GitHub.
-3. Select **Create app**, choose the repository and branch.
-4. Set **Main file path** to `app.py`.
-5. Deploy.
-
-The live page plays the animation muted, on loop. Browsers generally block autoplay with sound.
+The animation uses `renderer.setAnimationLoop()` and does not hard-cap the frame rate. Actual displayed FPS depends on the device GPU, browser, and monitor refresh rate. A 90/120 Hz display is needed to see 90/120 distinct frames per second.
